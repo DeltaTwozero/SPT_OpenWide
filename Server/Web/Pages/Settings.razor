@@ -19,11 +19,75 @@
     .os-field-label { font-weight: 600; font-size: 0.9rem; }
     .os-field-desc { font-size: 0.78rem; opacity: 0.6; margin-top: 2px; }
     .os-field-control { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .os-presets { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .os-preset-select { flex: 1 1 240px; max-width: 360px; }
     .os-switch-state { font-size: 0.75rem; opacity: 0.7; min-width: 20px; text-align: right; }
 </style>
 
 <MudContainer MaxWidth="MaxWidth.Medium" Class="mt-6 mb-6">
     <MudText Typo="Typo.h4" GutterBottom="true">Open Wide</MudText>
+    <div class="os-presets">
+        @if (renaming)
+        {
+            <div class="os-preset-select">
+                <MudTextField T="string" @bind-Value="presetName" Label="Preset name" Variant="Variant.Outlined" Margin="Margin.Dense"
+                              MaxLength="ConfigService.MaxPresetNameLength" Immediate="true" AutoFocus="true" OnKeyDown="OnPresetNameKeyAsync" />
+            </div>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="RenamePresetAsync">Save name</MudButton>
+            <MudButton Variant="Variant.Text" OnClick="@(() => renaming = false)">Cancel</MudButton>
+        }
+        else
+        {
+            <div class="os-preset-select">
+                <MudSelect T="string" Value="@(pendingPresetId ?? presetId)" ValueChanged="OnPresetPickedAsync" Label="Preset"
+                           Variant="Variant.Outlined" Margin="Margin.Dense"
+                           ToStringFunc="PresetName">
+                    @foreach (var preset in ConfigService.Presets)
+                    {
+                        <MudSelectItem T="string" @key="preset.Id" Value="@preset.Id">@preset.Name</MudSelectItem>
+                    }
+                </MudSelect>
+            </div>
+            @if (pendingPresetId is null && !confirmingDelete)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CreatePresetAsync">Create Preset</MudButton>
+                @if (presetId != SettingsPreset.DefaultId)
+                {
+                    <MudButton Variant="Variant.Text" OnClick="StartRename">Rename</MudButton>
+                    <MudButton Variant="Variant.Text" Color="Color.Error" OnClick="@(() => confirmingDelete = true)">Delete</MudButton>
+                }
+            }
+        }
+    </div>
+
+    @if (status.Length > 0)
+    {
+        <MudText Class="mb-4" Typo="Typo.body2" Color="@statusColor">@status</MudText>
+    }
+
+    @if (pendingPresetId is not null)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mb-4">
+            "@PresetName(presetId)" has changes you haven't saved.
+            <div class="mt-2">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="SaveAndSwitchAsync">Save and switch</MudButton>
+                <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="@(() => SwitchPresetAsync(pendingPresetId))">Discard and switch</MudButton>
+                <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="@(() => pendingPresetId = null)">Cancel</MudButton>
+            </div>
+        </MudAlert>
+    }
+
+    @if (confirmingDelete)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mb-4">
+            Delete "@PresetName(presetId)"? This can't be undone. The Default preset will be used instead.
+            <div class="mt-2">
+                <MudButton Variant="Variant.Filled" Color="Color.Error" Size="Size.Small" OnClick="DeletePresetAsync">Delete preset</MudButton>
+                <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="@(() => confirmingDelete = false)">Cancel</MudButton>
+            </div>
+        </MudAlert>
+    }
+
     <MudText Class="mb-4">
         Pick which ammo and melee weapons force open doors.<br />
         Put one item ID per line.<br />
@@ -57,9 +121,25 @@
                        Description="Any safe, locked or not, opens when hit with the listed ammo and melee weapons."
                        @bind-Value="openSafes" />
 
-        <SettingSwitch Label="Use any ammo"
-                       Description="Any ammo and any melee weapon works. Ignores the ammo and melee lists below. Your lists are kept, so you can switch this off again."
+        <SettingSwitch Label="Use any ammo/Melee weapon"
+                       Description="Any ammo and any melee weapon to open doors. Ignores the ammo and melee lists below. Your lists are kept, so you can switch this off again."
                        @bind-Value="useAnyAmmo" />
+
+        <SettingSwitch Label="Disable melee weapons"
+                       Description="Melee weapons can't open doors, trunks or safes, even when &quot;Use any ammo/Melee weapon&quot; is on. Your melee list is kept, so you can switch this off again."
+                       @bind-Value="disableMelee" />
+
+        <SettingSlider Label="Hits to open"
+                       Description="How many hits a door takes before it opens. Not used while &quot;Hinge Mode&quot; is on. A whole shotgun shell counts as one hit, and hits reset every raid.&#10;Trunks and safes always open with one."
+                       Min="1" Max="MaxHitsToOpen" Disabled="hingeShotsOnly" @bind-Value="hitsToOpen" />
+
+        <SettingSwitch Label="Hinge Mode"
+                       Description="Shoot every hinge to open a door, in any order. Melee weapons still work anywhere on the door, and so does any hit on a sliding door."
+                       @bind-Value="hingeShotsOnly" />
+
+        <SettingSlider Label="Shots per hinge"
+                       Description="How many shots each hinge takes while &quot;Hinge Mode&quot; is on. Melee weapons and sliding doors take this many hits in total."
+                       Min="1" Max="MaxHitsPerHinge" Disabled="!hingeShotsOnly" @bind-Value="hitsPerHinge" />
     </div>
 
     <MudTextField T="string" @bind-Value="ammoText" Label="Ammo that opens doors" Variant="Variant.Outlined"
@@ -76,12 +156,15 @@
 
     <div class="d-flex align-center">
         <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync">Save</MudButton>
-        <MudButton Variant="Variant.Text" Class="ml-2" OnClick="Reload">Reset to saved</MudButton>
+        <MudButton Variant="Variant.Text" Class="ml-2" OnClick="ResetToDefault">Reset to Default</MudButton>
         <MudText Class="ml-4" Color="@statusColor">@status</MudText>
     </div>
 </MudContainer>
 
 @code {
+    private const int MaxHitsToOpen = 20;
+    private const int MaxHitsPerHinge = 10;
+
     private bool enabled;
     private bool allowKeycardDoors;
     private bool blastAnyDoor;
@@ -89,6 +172,10 @@
     private bool openContainers;
     private bool openSafes;
     private bool useAnyAmmo;
+    private bool disableMelee;
+    private int hitsToOpen = 1;
+    private bool hingeShotsOnly;
+    private int hitsPerHinge = 1;
     private string ammoText = "";
     private string meleeText = "";
     private string keyBlacklistText = "";
@@ -96,11 +183,151 @@
     private string status = "";
     private Color statusColor = Color.Default;
 
-    protected override void OnInitialized() => Reload();
+    private string presetId = SettingsPreset.DefaultId;
+    private string? pendingPresetId; // picked in the dropdown, waiting for an answer about unsaved changes
+    private string presetName = "";
+    private bool renaming;
+    private bool confirmingDelete;
+    private string savedState = "";
 
-    private void Reload()
+    protected override void OnInitialized() => ShowActivePreset();
+
+    private void ShowActivePreset()
     {
-        var config = ConfigService.Config;
+        var preset = ConfigService.ActivePreset;
+        presetId = preset.Id;
+        pendingPresetId = null;
+        confirmingDelete = false;
+        Fill(preset.Settings);
+        savedState = PageState();
+    }
+
+    // Everything on the page as one string, to tell whether there are unsaved changes.
+    private string PageState() =>
+        string.Join("|", enabled, allowKeycardDoors, blastAnyDoor, ignoreBlacklists, openContainers, openSafes, useAnyAmmo, disableMelee, hitsToOpen, hingeShotsOnly, hitsPerHinge,
+            string.Join(",", ParseLines(ammoText)), string.Join(",", ParseLines(meleeText)),
+            string.Join(",", ParseLines(keyBlacklistText)), string.Join(",", ParseLines(doorBlacklistText)));
+
+    private string PresetName(string? id) => ConfigService.Presets.FirstOrDefault(p => p.Id == id)?.Name ?? "";
+
+    private void ShowStatus(string text, Color color)
+    {
+        status = text;
+        statusColor = color;
+    }
+
+    private async Task OnPresetPickedAsync(string? id)
+    {
+        if (id is null)
+        {
+            return;
+        }
+
+        confirmingDelete = false;
+        if (id == presetId)
+        {
+            pendingPresetId = null;
+            return;
+        }
+
+        if (PageState() != savedState)
+        {
+            pendingPresetId = id;
+            return;
+        }
+
+        await SwitchPresetAsync(id);
+    }
+
+    private async Task SaveAndSwitchAsync()
+    {
+        var target = pendingPresetId;
+        if (await SaveAsync())
+        {
+            await SwitchPresetAsync(target);
+        }
+        else
+        {
+            pendingPresetId = null;
+        }
+    }
+
+    private async Task SwitchPresetAsync(string? id)
+    {
+        var switched = id is not null && await ConfigService.SwitchAsync(id);
+        ShowActivePreset();
+        if (switched)
+        {
+            ShowStatus($"Switched to \"{PresetName(presetId)}\".", Color.Success);
+        }
+        else
+        {
+            ShowStatus("That preset no longer exists.", Color.Error);
+        }
+    }
+
+    // The new preset starts with what's on the page, then the name can be changed right away.
+    private async Task CreatePresetAsync()
+    {
+        if (ReadPage() is not { } config)
+        {
+            return;
+        }
+
+        await ConfigService.CreateAsync(config);
+        ShowActivePreset();
+        ShowStatus($"Created \"{PresetName(presetId)}\" from the settings on this page.", Color.Success);
+        StartRename();
+    }
+
+    private void StartRename()
+    {
+        presetName = PresetName(presetId);
+        renaming = true;
+    }
+
+    private async Task OnPresetNameKeyAsync(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await RenamePresetAsync();
+        }
+        else if (args.Key == "Escape")
+        {
+            renaming = false;
+        }
+    }
+
+    private async Task RenamePresetAsync()
+    {
+        var error = await ConfigService.RenameAsync(presetId, presetName);
+        if (error is not null)
+        {
+            ShowStatus(error, Color.Error);
+            return;
+        }
+
+        renaming = false;
+        ShowStatus($"Preset is now named \"{PresetName(presetId)}\".", Color.Success);
+    }
+
+    private async Task DeletePresetAsync()
+    {
+        var name = PresetName(presetId);
+        await ConfigService.DeleteAsync(presetId);
+        ShowActivePreset();
+        ShowStatus($"Deleted \"{name}\".", Color.Success);
+    }
+
+    // Only fills in the page. Nothing is stored until Save is pressed.
+    private void ResetToDefault()
+    {
+        Fill(ConfigService.GetDefaults());
+        ShowStatus("Defaults filled in. Press Save to keep them.", Color.Default);
+    }
+
+    private void Fill(OpenWideConfig config)
+    {
         enabled = config.Enabled;
         allowKeycardDoors = config.AllowKeycardDoors;
         blastAnyDoor = config.BlastAnyDoor;
@@ -108,6 +335,10 @@
         openContainers = config.OpenContainers;
         openSafes = config.OpenSafes;
         useAnyAmmo = config.UseAnyAmmo;
+        disableMelee = config.DisableMelee;
+        hitsToOpen = Math.Clamp(config.HitsToOpen, 1, MaxHitsToOpen);
+        hingeShotsOnly = config.HingeShotsOnly;
+        hitsPerHinge = Math.Clamp(config.HitsPerHinge, 1, MaxHitsPerHinge);
         ammoText = string.Join("\n", config.AmmoTemplateIds);
         meleeText = string.Join("\n", config.MeleeWeaponTemplateIds);
         keyBlacklistText = string.Join("\n", config.BlacklistedKeyIds);
@@ -125,7 +356,8 @@
     private static bool IsTemplateId(string value) =>
         value.Length == 24 && value.All(Uri.IsHexDigit);
 
-    private async Task SaveAsync()
+    // Returns null and shows why if an item ID on the page isn't valid.
+    private OpenWideConfig? ReadPage()
     {
         var ammo = ParseLines(ammoText);
         var melee = ParseLines(meleeText);
@@ -136,12 +368,11 @@
         var invalid = ammo.Concat(melee).Concat(keys).Where(id => !IsTemplateId(id)).ToList();
         if (invalid.Count > 0)
         {
-            status = $"Not saved. These are not valid item IDs: {string.Join(", ", invalid)}";
-            statusColor = Color.Error;
-            return;
+            ShowStatus($"Not saved. These are not valid item IDs: {string.Join(", ", invalid)}", Color.Error);
+            return null;
         }
 
-        await ConfigService.SaveAsync(new OpenWideConfig
+        return new OpenWideConfig
         {
             Enabled = enabled,
             AllowKeycardDoors = allowKeycardDoors,
@@ -150,13 +381,32 @@
             OpenContainers = openContainers,
             OpenSafes = openSafes,
             UseAnyAmmo = useAnyAmmo,
+            DisableMelee = disableMelee,
+            HitsToOpen = hitsToOpen,
+            HingeShotsOnly = hingeShotsOnly,
+            HitsPerHinge = hitsPerHinge,
             AmmoTemplateIds = ammo,
             MeleeWeaponTemplateIds = melee,
             BlacklistedKeyIds = keys,
             BlacklistedDoorIds = doors,
-        });
+        };
+    }
 
-        status = "Saved.";
-        statusColor = Color.Success;
+    private async Task<bool> SaveAsync()
+    {
+        if (ReadPage() is not { } config)
+        {
+            return false;
+        }
+
+        if (!await ConfigService.SaveAsync(presetId, config))
+        {
+            ShowStatus("Not saved. This preset no longer exists.", Color.Error);
+            return false;
+        }
+
+        savedState = PageState();
+        ShowStatus("Saved.", Color.Success);
+        return true;
     }
 }

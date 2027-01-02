@@ -1,0 +1,28 @@
+@* One slider setting on a line: name and description on the left, value and slider on the right. *@
+
+<div class="os-field">
+    <div class="os-field-text">
+        <span class="os-field-label">@Label</span>
+        @if (!string.IsNullOrEmpty(Description))
+        {
+            <span class="os-field-desc" style="white-space: pre-line">@Description</span>
+        }
+    </div>
+
+    <div class="os-field-control" style="width: 190px; gap: 20px">
+        <span class="os-switch-state">@Value</span>
+        <MudSlider T="int" Value="Value" ValueChanged="ValueChanged" Min="Min" Max="Max" Step="1" Disabled="Disabled"
+                   Color="Color.Warning" aria-label="@Label" />
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public required string Label { get; set; }
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public int Min { get; set; }
+    [Parameter] public int Max { get; set; } = 10;
+    [Parameter] public bool Disabled { get; set; }
+
+    [Parameter] public int Value { get; set; }
+    [Parameter] public EventCallback<int> ValueChanged { get; set; }
+}

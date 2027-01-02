@@ -12,7 +12,7 @@ public record OpenWideModMetadata : IModMetadata, IModBlazorMetadata
     public string Name { get; init; } = "Open Wide";
     public string Author { get; init; } = "VRDoktor";
     public List<string>? Contributors { get; init; } = ["dvize", "v-engelowski", "thuynguyentrungdang", "ArchangelWTF", "RainbowPC"];
-    public Version Version { get; init; } = new("1.1.0");
+    public Version Version { get; init; } = new("1.2.0");
     public Range SptVersion { get; init; } = new("~5.0.0");
     public List<string>? Incompatibilities { get; init; } = [];
     public Dictionary<string, Range>? ModDependencies { get; init; } = [];

@@ -1,16 +1,38 @@
-Shoot a locked door with the right ammo, or hit it with the right melee weapon, and it opens in one hit. Car trunks and safes can be opened the same way.
+Shoot a locked door with the right ammo, or hit it with the right melee weapon, and it opens. One hit is enough by default, or you can make doors take several hits or a shot on every hinge. Car trunks and safes can be opened the same way.
 
 Which ammo and melee weapons work is set in the **Server Information Center (SIC)**, so you can change it without touching any files.
 
 ## Features
 
-- Listed ammo and melee weapons open **key-locked doors** in a single hit.
+- Listed ammo and melee weapons open **key-locked doors** in a single hit by default.
 - **Keycard doors** stay closed by default. Turn on "Keycard doors can be opened" to include them.
 - **Blast open any door** opens any door, including doors with no key. Keycard doors still follow the keycard setting.
 - **Open containers** opens any car trunk. **Open safes** opens any safe. Each has its own switch.
-- **Use any ammo** lets any ammo and any melee weapon work, ignoring the lists.
+- **Use any ammo/Melee weapon** lets any ammo and any melee weapon work, ignoring the lists.
+- **Disable melee weapons** stops melee weapons from opening anything, even with "Use any ammo/Melee weapon" on.
+- **Hits to open** sets how many hits a door takes, from 1 to 20.
+- **Hinge Mode** makes you shoot every hinge to open a door, in any order. **Shots per hinge** sets how many shots each one takes, from 1 to 10.
 - Blacklist doors by **key or keycard ID** or by **door ID**. "Ignore Key/Keycard list" switches the blacklists off without deleting them.
+- **Presets** let you save several sets of settings and switch between them at the top of the page. **Reset to Default** brings back the settings the mod ships with.
 - Everything is off by default except the basic key-locked door opening.
+
+## Default ammo and melee weapons
+
+These work out of the box. You can add or remove any of them in the SIC via ItemID.
+
+**Ammo**
+
+| Type | Ammo |
+|---|---|
+| 12/70 | AP-20 armor-piercing slug, Grizzly 40 slug, makeshift .50 BMG slug, Poleva-6u slug |
+| 20/70 | Dangerous Game Slug, TSS Armor Piercing Slug |
+| 23x75mm | Barrikada slug |
+| .50 BMG | M21, M33, M903 SLAP |
+
+**Melee weapons**
+
+- Freeman crowbar
+- Red Rebel ice pick
 
 ## Settings
 
@@ -21,6 +43,8 @@ Changes apply at the start of your next raid. Find item IDs on [Tarkynator](http
 ## Installation
 
 The mod has a server part and a client part. Extract the release into your SPT folder.
+
+Updating from an older version? Keep your own `config.json`, or your current settings go back to the defaults.
 
 ## Notes
 

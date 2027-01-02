@@ -16,6 +16,7 @@ namespace OpenWide
         public static void PatchPostfix()
         {
             RemoteConfig.Refresh();
+            HitCounter.Reset();
         }
     }
 }

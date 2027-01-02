@@ -6,11 +6,12 @@ using EFT.Ballistics;
 using EFT.Interactive;
 using EFT.InventoryLogic;
 using SPTushonka.Reflection.Patching;
+using UnityEngine;
 
 namespace OpenWide
 {
     /// <summary>
-    /// Opens key-locked doors with one hit when the ammo (or melee weapon) is on the server's list.
+    /// Opens key-locked doors when hit (once, or as often as "Hits to open" says) and the ammo (or melee weapon) is on the server's list.
     /// Door detection and the open sequence are adapted from dvize's BackdoorBandit (MIT).
     /// </summary>
     internal class DoorHitPatch : ModulePatch
@@ -21,7 +22,7 @@ namespace OpenWide
         }
 
         [PatchPostfix]
-        public static void PatchPostfix(DamageInfo damageInfo)
+        public static void PatchPostfix(DamageInfo damageInfo, ShotId shotID)
         {
             try
             {
@@ -37,6 +38,8 @@ namespace OpenWide
                 }
 
                 var door = collider.GetComponentInParent<Door>();
+                var isMelee = damageInfo.DamageType == EDamageType.Melee;
+                var isFrameHit = false;
 
                 var weapon = damageInfo.Weapon;
                 var weaponId = weapon != null ? weapon.TemplateId.ToString() : string.Empty;
@@ -50,20 +53,39 @@ namespace OpenWide
                     if (other != null)
                     {
                         HandleContainer(other, damageInfo, ammoId, weaponId, collider.name);
+                        return;
                     }
 
-                    return;
+                    // Most hinges belong to the door frame, which isn't part of the door object.
+                    if (isMelee || !(Plugin.LogDoorHits.Value || (RemoteConfig.Enabled && RemoteConfig.HingeShotsOnly)))
+                    {
+                        return;
+                    }
+
+                    door = FindDoorNear(damageInfo.HitPoint);
+                    if (door == null)
+                    {
+                        return;
+                    }
+
+                    isFrameHit = true;
                 }
 
                 if (Plugin.LogDoorHits.Value)
                 {
+                    var hinge = CheckHinge(door, damageInfo.HitPoint);
+                    var local = door.transform.InverseTransformPoint(damageInfo.HitPoint);
+                    Plugin.LogSource.LogWarning(
+                        $"[OpenWide] hinge check | hinge={hinge.Hinge + 1} of {hinge.HingeCount} side={hinge.Side:F2} height={hinge.Height:F2} fromHinge={hinge.FromHinge:F2} " +
+                        $"known={hinge.Known} frame={isFrameHit} model={door.name} parent={ParentName(door)} part={collider.name} " +
+                        $"local=({local.x:F2} {local.y:F2} {local.z:F2}) cartridge={shotID?._ammoId} fireIndex={damageInfo.FireIndex} time={Time.time:F3}");
                     Plugin.LogSource.LogWarning(
                         $"[OpenWide] door hit | damageType={damageInfo.DamageType} ammoId={ammoId} weaponId={weaponId} " +
                         $"doorId={door.Id} keyId={door.KeyId} key={DescribeKey(door.KeyId)} state={door.DoorState} material={collider.TypeOfMaterial}");
                 }
 
                 RemoteConfig.EnsureLoaded();
-                if (!RemoteConfig.Enabled)
+                if (!RemoteConfig.Enabled || (isFrameHit && !RemoteConfig.HingeShotsOnly))
                 {
                     return;
                 }
@@ -102,12 +124,113 @@ namespace OpenWide
                     return;
                 }
 
+                if (!CountHit(door, damageInfo, CartridgeOf(shotID, ammoId), isMelee, isFrameHit))
+                {
+                    return;
+                }
+
                 Open(door, damageInfo.Player.AIData.Player);
             }
             catch (Exception e)
             {
                 Plugin.LogSource.LogError("[OpenWide] hit patch failed: " + e);
             }
+        }
+
+        // The ID of the cartridge that was fired, which every pellet of a shell shares. Empty if there is none,
+        // or if it's only the ammo type, because that can't tell two shots apart.
+        private static string CartridgeOf(ShotId shotId, string ammoId)
+        {
+            var cartridge = shotId?._ammoId ?? string.Empty;
+            return cartridge == ammoId ? string.Empty : cartridge;
+        }
+
+        // Adds this hit to the door and returns true when it has taken enough to open.
+        private static bool CountHit(Door door, DamageInfo damageInfo, string cartridge, bool isMelee, bool isFrameHit)
+        {
+            var hingeMode = RemoteConfig.HingeShotsOnly;
+            var needed = hingeMode ? RemoteConfig.HitsPerHinge : RemoteConfig.HitsToOpen;
+            var hingeCount = 0;
+            bool open;
+            string progress;
+
+            // Melee works anywhere on the door, and sliding doors have no hinges.
+            if (hingeMode && !isMelee && (isFrameHit || door.TryCast<SlidingDoor>() == null))
+            {
+                // Every hinge needs its own hits, in any order.
+                var check = CheckHinge(door, damageInfo.HitPoint);
+                if (check.Hinge < 0)
+                {
+                    return false;
+                }
+
+                hingeCount = check.HingeCount;
+                HitCounter.Add(door.Id, check.Hinge, cartridge, false, Time.time);
+                open = true;
+                progress = $"hit hinge {check.Hinge + 1} of {hingeCount}, hits from the bottom up:";
+                for (var hinge = 0; hinge < hingeCount; hinge++)
+                {
+                    var hits = HitCounter.Count(door.Id, hinge);
+                    open &= hits >= needed;
+                    progress += $" {hits}/{needed}";
+                }
+            }
+            else
+            {
+                var hits = needed > 1 ? HitCounter.Add(door.Id, HitCounter.WholeDoor, cartridge, isMelee, Time.time) : 1;
+                open = hits >= needed;
+                progress = $"hit {hits} of {needed}";
+            }
+
+            if (Plugin.LogDoorHits.Value)
+            {
+                Plugin.LogSource.LogWarning($"[OpenWide] progress | {progress} open={open} doorId={door.Id}");
+            }
+
+            if (open)
+            {
+                HitCounter.Forget(door.Id, hingeCount);
+            }
+
+            return open;
+        }
+
+        private static string ParentName(Door door)
+        {
+            var parent = door.transform.parent;
+            return parent != null ? parent.name : string.Empty;
+        }
+
+        private static HingeCheck CheckHinge(Door door, Vector3 hitPoint)
+        {
+            var local = door.transform.InverseTransformPoint(hitPoint);
+            var up = door.transform.InverseTransformDirection(Vector3.up);
+            var upAxis = Mathf.Abs(up.z) > 0.7f ? 2 : Mathf.Abs(up.y) > 0.7f ? 1 : 0;
+            return new HingeCheck(HingeTable.Find(door.name, ParentName(door)), upAxis, local.x, local.y, local.z);
+        }
+
+        // The door whose hinge edge is closest to a hit on something next to it, such as the door frame.
+        private static Door FindDoorNear(Vector3 hitPoint)
+        {
+            Door nearest = null;
+            var nearestSide = float.MaxValue;
+            foreach (var near in Physics.OverlapSphere(hitPoint, 0.35f))
+            {
+                var door = near.GetComponentInParent<Door>();
+                if (door == null)
+                {
+                    continue;
+                }
+
+                var side = CheckHinge(door, hitPoint).Side;
+                if (side < nearestSide)
+                {
+                    nearest = door;
+                    nearestSide = side;
+                }
+            }
+
+            return nearest;
         }
 
         // Locked containers (car trunks, safes, ...). Safes and other containers have separate switches.
@@ -168,8 +291,14 @@ namespace OpenWide
         }
 
         // "Use any ammo" accepts every bullet and melee hit. Grenade fragments and explosions are not ammo, so they don't count.
+        // "Disable melee weapons" rejects every melee hit, even when "Use any ammo" is on.
         private static bool CanBreach(EDamageType damageType, string ammoId, string weaponId)
         {
+            if (RemoteConfig.DisableMelee && damageType == EDamageType.Melee)
+            {
+                return false;
+            }
+
             if (RemoteConfig.UseAnyAmmo && (damageType == EDamageType.Bullet || damageType == EDamageType.Melee))
             {
                 return true;

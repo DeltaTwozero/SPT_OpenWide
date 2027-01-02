@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <OutputType>Library</OutputType>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <SptPackageVersion>5.0.0</SptPackageVersion>
   </PropertyGroup>
 
@@ -24,6 +24,8 @@
     <None Include="config.json">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
+    <!-- Also embedded, so "Reset to Default" still knows the shipped values after the user's config.json has changed. -->
+    <EmbeddedResource Include="config.json" LogicalName="default-config.json" />
   </ItemGroup>
 
   <!-- Drop build-only files from the output so the folder can be copied into user/mods as it is. -->

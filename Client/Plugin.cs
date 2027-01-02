@@ -6,7 +6,7 @@ using BepInEx.Unity.IL2CPP;
 namespace OpenWide
 {
     // Same GUID as the server mod, so the Forge treats them as one mod.
-    [BepInPlugin("com.vrdoktor.openwide", "VRDoktor-OpenWide", "1.1.0")]
+    [BepInPlugin("com.vrdoktor.openwide", "VRDoktor-OpenWide", "1.2.0")]
     [BepInDependency("com.sptushonka.core")]
     public class Plugin : BasePlugin
     {

@@ -35,6 +35,22 @@ public sealed class OpenWideConfig
     [JsonPropertyName("useAnyAmmo")]
     public bool UseAnyAmmo { get; set; } = false;
 
+    /// <summary>Melee weapons never open anything, even with <see cref="UseAnyAmmo"/> on. The melee list is kept.</summary>
+    [JsonPropertyName("disableMelee")]
+    public bool DisableMelee { get; set; } = false;
+
+    /// <summary>How many hits a door takes before it opens. Not used with <see cref="HingeShotsOnly"/>. Trunks and safes always take one.</summary>
+    [JsonPropertyName("hitsToOpen")]
+    public int HitsToOpen { get; set; } = 1;
+
+    /// <summary>Bullets have to hit every hinge of the door. Melee and sliding doors aren't affected.</summary>
+    [JsonPropertyName("hingeShotsOnly")]
+    public bool HingeShotsOnly { get; set; } = false;
+
+    /// <summary>How many hits each hinge takes with <see cref="HingeShotsOnly"/>. Melee and sliding doors take this many in total.</summary>
+    [JsonPropertyName("hitsPerHinge")]
+    public int HitsPerHinge { get; set; } = 1;
+
     /// <summary>Ammo that opens a key-locked door when it hits one.</summary>
     [JsonPropertyName("ammoTemplateIds")]
     public List<string> AmmoTemplateIds { get; set; } = [];

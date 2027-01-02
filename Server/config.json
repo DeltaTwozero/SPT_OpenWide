@@ -6,6 +6,10 @@
   "openContainers": false,
   "openSafes": false,
   "useAnyAmmo": false,
+  "disableMelee": false,
+  "hitsToOpen": 1,
+  "hingeShotsOnly": false,
+  "hitsPerHinge": 1,
   "ammoTemplateIds": [
     "5d6e68a8a4b9360b6c0d54e2",
     "5d6e6869a4b9361c140bcfde",
